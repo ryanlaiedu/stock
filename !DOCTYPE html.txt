@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>終極一體化即時交易操盤工作站 V4.5 (全價位雙向+縮放K線版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    
+    <style>
+        :root {
+            --up-color: #ef4444; 
+            --down-color: #22c55e; 
+            --flat-color: #64748b; 
+            --bg-color: #0f172a; 
+            --card-bg: #1e293b;
+            --border-color: #334155;
+            --primary-color: #3b82f6;
+            --text-main: #f8fafc;
+            --input-bg: #0f172a;
+            --auction-color: #d97706;
+        }
+
+        [data-theme="light"] {
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --border-color: #cbd5e1;
+            --primary-color: #2563eb;
+            --text-main: #0f172a;
+            --input-bg: #f8fafc;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 15px;
+            color: var(--text-main);
+            box-sizing: border-box;
+            height: 100vh;
+            overflow-y: auto;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .settings-bar {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 15px;
+            margin-bottom: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+            font-size: 13px;
+        }
+        .settings-group { display: flex; align-items: center; gap: 6px; }
+        .settings-group label { font-weight: bold; }
+        .btn-theme { background: #64748b; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        .news-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-left: 5px solid var(--primary-color);
+            border-radius: 6px;
+            padding: 10px 15px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .news-badge { padding: 2px 8px; border-radius: 4px; color: white; font-size: 12px; font-weight: bold; background-color: var(--primary-color); }
+
+        .top-grid { display: grid; grid-template-columns: 3fr 1.2fr; gap: 15px; margin-bottom: 15px; }
+        .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .card { background: var(--card-bg); padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .card h3 { margin: 0 0 6px 0; font-size: 12px; color: #94a3b8; }
+        .card .value { font-size: 16px; font-weight: bold; word-break: break-all; }
+
+        .deposit-panel { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+        .deposit-input-group { display: flex; gap: 6px; }
+        .deposit-input-group input { width: 100%; padding: 4px 8px; border: 1px solid var(--border-color); background-color: var(--input-bg); color: var(--text-main); border-radius: 4px; font-size: 12px; box-sizing: border-box; }
+        .btn-deposit { background-color: var(--up-color); color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .btn-withdraw { background-color: var(--down-color); color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+
+        .ticker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 15px; }
+        .ticker-card { background: var(--card-bg); border: 2px solid transparent; border-radius: 8px; padding: 10px 15px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s; }
+        .ticker-card.active { border-color: var(--primary-color); background: var(--card-bg); box-shadow: inset 0 0 8px rgba(59,130,246,0.3); }
+        .ticker-info h4 { margin: 0; font-size: 15px; }
+        .ticker-info span { font-size: 11px; color: #94a3b8; }
+        .ticker-price-zone { text-align: right; }
+        .ticker-price { font-size: 16px; font-weight: bold; }
+        .ticker-change { font-size: 12px; font-weight: 600; }
+
+        .price-up { color: var(--up-color) !important; }
+        .price-down { color: var(--down-color) !important; }
+
+        .main-workspace { display: grid; grid-template-columns: 1.1fr 1.3fr; gap: 15px; margin-bottom: 15px; }
+        .panel { background: var(--card-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .panel h2 { margin-top: 0; font-size: 15px; border-bottom: 2px solid var(--border-color); padding-bottom: 6px; margin-bottom: 10px; color: var(--text-main); }
+
+        .stock-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .stock-price { font-size: 26px; font-weight: bold; }
+
+        /* 圖表切換與縮放控制列 */
+        .chart-control-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px; }
+        .chart-toggle-bar { display: flex; gap: 4px; }
+        .btn-chart-tab { background: #334155; border: 1px solid var(--border-color); color: #cbd5e1; font-size: 11px; padding: 3px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-chart-tab.active { background: var(--primary-color); color: white; border-color: var(--primary-color); }
+        
+        .zoom-controls { display: flex; gap: 4px; }
+        .btn-zoom { background: #475569; border: 1px solid var(--border-color); color: #f8fafc; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-zoom:hover { background: #64748b; }
+
+        /* 五檔極速雙向配置 */
+        .global-market-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+        .btn-global-market { padding: 6px; border: none; border-radius: 4px; color: white; font-weight: bold; font-size: 12px; cursor: pointer; text-align: center; }
+        .gm-buy { background-color: #b91c1c; }
+        .gm-buy:hover { background-color: #ef4444; }
+        .gm-sell { background-color: #15803d; }
+        .gm-sell:hover { background-color: #22c55e; }
+
+        .market-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; table-layout: fixed; }
+        .market-table th, .market-table td { padding: 4px 2px; border-bottom: 1px solid var(--border-color); height: 32px; vertical-align: middle; }
+        .market-table th { background-color: var(--input-bg); color: #94a3b8; }
+
+        .book-action-cell { display: flex; gap: 3px; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; padding: 0 2px; }
+        .btn-book-action { flex: 1; cursor: pointer; font-weight: bold; border: 1px solid var(--border-color); border-radius: 3px; padding: 4px 0; font-size: 11px; text-align: center; color: white; transition: background 0.1s; }
+        .btn-book-action.b-buy { background-color: #991b1b; border-color: rgba(239, 68, 68, 0.4); }
+        .btn-book-action.b-buy:hover { background-color: #ef4444; }
+        .btn-book-action.b-sell { background-color: #166534; border-color: rgba(34, 197, 94, 0.4); }
+        .btn-book-action.b-sell:hover { background-color: #22c55e; }
+        
+        .btn-book-cancel-shortcut { background-color: #475569; color: white; border: none; padding: 4px 6px; border-radius: 3px; font-size: 10px; cursor: pointer; font-weight: bold; line-height: 1; }
+        .btn-book-cancel-shortcut:hover { background-color: #ef4444; }
+
+        /* 右側綜合下單檯 */
+        .right-station { display: flex; flex-direction: column; height: 100%; border-left: 1px solid var(--border-color); padding-left: 10px; }
+        .order-type-tabs { display: flex; gap: 5px; margin-bottom: 8px; }
+        .tab-btn { flex: 1; padding: 6px; border: 1px solid var(--border-color); background: #334155; color: white; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .tab-btn.active { background: var(--primary-color); }
+        
+        .trade-group { margin-bottom: 8px; }
+        .trade-group label { display: block; margin-bottom: 2px; font-size: 11px; color: #cbd5e1; }
+        .trade-group input { width: 100%; padding: 5px 8px; box-sizing: border-box; border: 1px solid var(--border-color); background-color: var(--input-bg); color: var(--text-main); border-radius: 4px; font-size: 12px; }
+        
+        .vol-quick-group { display: flex; gap: 4px; margin-top: 3px; }
+        .btn-vol-quick { flex: 1; background: #334155; border: 1px solid var(--border-color); color: white; border-radius: 4px; font-size: 11px; padding: 3px; cursor: pointer; }
+
+        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+        .btn { padding: 7px; border: none; border-radius: 4px; font-size: 13px; font-weight: bold; cursor: pointer; color: white; }
+        .btn-buy { background-color: var(--up-color); }
+        .btn-sell { background-color: var(--down-color); }
+        .btn-liquidate-all { grid-column: span 2; background-color: #7f1d1d; color: #fecaca; border: 1px solid #991b1b; padding: 6px; border-radius: 4px; font-size: 11px; font-weight: bold; cursor: pointer; }
+        
+        .my-execution-box { margin-top: 12px; flex: 1; display: flex; flex-direction: column; min-height: 160px; }
+        .my-execution-box h3 { font-size: 12px; margin: 0 0 5px 0; color: #e2e8f0; border-bottom: 1px dashed var(--border-color); padding-bottom: 4px; }
+        
+        .whale-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .btn-whale { padding: 6px; border: none; border-radius: 4px; color: white; font-weight: bold; cursor: pointer; font-size: 11px; }
+
+        /* 下方大看板 */
+        .bottom-workspace-container { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 15px; margin-bottom: 30px; }
+        .board-nav { display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); padding-bottom: 8px; margin-bottom: 12px; }
+        .nav-btn { background: #334155; color: #cbd5e1; border: 1px solid var(--border-color); padding: 6px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        .nav-btn.active { background: var(--primary-color); color: white; border-color: var(--primary-color); }
+        
+        .board-panel { display: none; }
+        .board-panel.active { display: block; }
+
+        .table-responsive { max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px; background-color: var(--input-bg); }
+        
+        .report-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; color: var(--text-main); }
+        .report-table th { background-color: #1e293b; color: #94a3b8; padding: 8px 4px; border-bottom: 2px solid var(--border-color); position: sticky; top: 0; z-index: 10; font-weight: 600; }
+        .report-table td { padding: 7px 4px; border-bottom: 1px solid var(--border-color); height: 24px; word-break: break-all; }
+
+        .status-tag { padding: 1px 4px; border-radius: 3px; font-size: 11px; font-weight: bold; color: white; }
+        .tag-success { background: #16a34a; }
+        .tag-fail { background: #dc2626; }
+        .tag-cancel { background: #475569; }
+        .tag-part { background: #ea580c; }
+
+        .btn-row-cancel { background-color: #ef4444; color: white; border: none; padding: 1px 6px; border-radius: 3px; font-size: 10px; cursor: pointer; font-weight: bold; }
+        .btn-row-cancel:hover { background-color: #b91c1c; }
+
+        #message { margin-top: 6px; padding: 5px; border-radius: 4px; text-align: center; font-weight: bold; display: none; font-size: 11px; }
+        .msg-success { background-color: #064e3b; color: #a7f3d0; }
+        .msg-error { background-color: #7f1d1d; color: #fecaca; }
+    </style>
+</head>
+<body>
+
+    <div class="settings-bar">
+        <div class="settings-group">
+            <label>🎨 畫面風格：</label>
+            <button class="btn-theme" onclick="toggleTheme()">切換深/淺色模式</button>
+        </div>
+        <div style="color: var(--border-color)">|</div>
+        <div class="settings-group">
+            <label>🚨 系統核心狀態：</label>
+            <span style="color:#22c55e; font-weight:bold;">已啟用動態 Chart.js Zoom 引擎 (支援滑鼠滾輪與獨立按鈕雙向縮放)</span>
+        </div>
+    </div>
+
+    <div class="news-panel">
+        <span class="news-badge">功能升級</span>
+        <span id="news-content" style="color: #cbd5e1;">系統已升級 V4.5：K線與分時圖表完美接入智慧縮放控制。您可以使用圖表上方的「＋ / －」按鈕或直接利用「滑鼠滾輪」與「滑鼠左鍵拖曳」來自由探索歷史數據。</span>
+    </div>
+
+    <div class="top-grid">
+        <div class="dashboard">
+            <div class="card"><h3>總資產 (TWD)</h3><div class="value" id="total-assets">$10,000,000.00</div></div>
+            <div class="card"><h3>可用現金</h3><div class="value" id="cash">$10,000,000.00</div></div>
+            <div class="card"><h3>當前持股 (股)</h3><div class="value" id="stock-qty">0</div></div>
+            <div class="card"><h3>持股平均成本</h3><div class="value" id="avg-cost">$0.00</div></div>
+        </div>
+        <div class="card deposit-panel">
+            <h3>🏦 模擬出入金櫃檯</h3>
+            <div class="deposit-input-group">
+                <input type="number" id="deposit-amount" placeholder="輸入金額" value="500000">
+            </div>
+            <div style="display: flex; gap: 5px;">
+                <button class="btn-deposit" style="flex:1;" onclick="executeDeposit()">➕ 模擬入金</button>
+                <button class="btn-withdraw" style="flex:1;" onclick="executeWithdraw()">➖ 模擬出金</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ticker-grid">
+        <div class="ticker-card active" id="card-6666" onclick="switchTarget('6666')">
+            <div class="ticker-info"><h4>模擬科技 (6666)</h4><span id="vol-6666">量: --</span></div>
+            <div class="ticker-price-zone"><div class="ticker-price" id="quick-price-6666">$100.00</div><div class="ticker-change" id="quick-change-6666">+0.00%</div></div>
+        </div>
+        <div class="ticker-card" id="card-8888" onclick="switchTarget('8888')">
+            <div class="ticker-info"><h4>未來汽車 (8888)</h4><span id="vol-8888">量: --</span></div>
+            <div class="ticker-price-zone"><div class="ticker-price" id="quick-price-8888">$250.00</div><div class="ticker-change" id="quick-change-8888">+0.00%</div></div>
+        </div>
+        <div class="ticker-card" id="card-9999" onclick="switchTarget('9999')">
+            <div class="ticker-info"><h4>宇宙航運 (9999)</h4><span id="vol-9999">量: --</span></div>
+            <div class="ticker-price-zone"><div class="ticker-price" id="quick-price-9999">$45.00</div><div class="ticker-change" id="quick-change-9999">+0.00%</div></div>
+        </div>
+    </div>
+
+    <div class="main-workspace">
+        <div class="panel" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div class="stock-info" style="margin-bottom:0px;">
+                <div>
+                    <h2 style="margin:0; border:none; padding:0;" id="chart-title">模擬科技 (6666)</h2>
+                    <div class="chart-control-bar">
+                        <div class="chart-toggle-bar">
+                            <button class="btn-chart-tab active" id="tab-chart-line" onclick="setChartStyle('LINE')">分時即時線</button>
+                            <button class="btn-chart-tab" id="tab-chart-k" onclick="setChartStyle('KLINE')">📊 專業即時 K 線圖</button>
+                        </div>
+                        <div class="zoom-controls">
+                            <button class="btn-zoom" onclick="triggerChartZoom(1.2)">🔍 放大 (+)</button>
+                            <button class="btn-zoom" onclick="triggerChartZoom(0.8)">🔍 縮小 (-)</button>
+                            <button class="btn-zoom" style="background:#1e293b;" onclick="triggerChartZoomReset()">🔄 重設</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="stock-price price-up" id="current-price">$100.00</div>
+            </div>
+            <div style="position: relative; height: 345px; width:100%">
+                <canvas id="stockTechChart"></canvas>
+            </div>
+        </div>
+
+        <div class="panel" style="display: grid; grid-template-columns: 1.6fr 1.1fr; gap: 10px;">
+            <div>
+                <div class="global-market-bar">
+                    <button class="btn-global-market gm-buy" onclick="flashGlobalMarketOrder('BUY')">⚡ 全局市價買進</button>
+                    <button class="btn-global-market gm-sell" onclick="flashGlobalMarketOrder('SELL')">⚡ 全局市價賣出</button>
+                </div>
+
+                <table class="market-table">
+                    <thead>
+                        <tr>
+                            <th style="width:23%">買進委託</th>
+                            <th style="width:17%">總掛單量</th>
+                            <th style="width:20%; background:#475569; color:#fff;">價格</th>
+                            <th style="width:17%">刪單</th>
+                            <th style="width:23%">賣出委託</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lightning-book-body"></tbody>
+                </table>
+                <div class="whale-group">
+                    <button class="btn-whale" style="background:#991b1b;" onclick="triggerWhale('UP')">▲ 大戶暴力掃貨 (拉抬)</button>
+                    <button class="btn-whale" style="background:#166534;" onclick="triggerWhale('DOWN')">▼ 大戶瘋狂倒貨 (砸盤)</button>
+                </div>
+            </div>
+
+            <div class="right-station">
+                <h2>常規下單檯</h2>
+                <div class="order-type-tabs">
+                    <button class="tab-btn active" id="std-tab-market" onclick="switchOrderType('MARKET')">市價單</button>
+                    <button class="tab-btn" id="std-tab-limit" onclick="switchOrderType('LIMIT')">限價單</button>
+                </div>
+                <div class="trade-group">
+                    <label>委託價格</label>
+                    <input type="text" id="trade-price" disabled value="市價成交">
+                </div>
+                <div class="trade-group">
+                    <label>下單數量 (股) <span style="color:#94a3b8;">[1張=1000股]</span></label>
+                    <input type="number" id="trade-volume" min="1" step="100" value="1000">
+                    <div class="vol-quick-group">
+                        <button class="btn-vol-quick" onclick="setTradeVol(1000)">1張</button>
+                        <button class="btn-vol-quick" onclick="setTradeVol(5000)">5張</button>
+                    </div>
+                </div>
+                <div class="btn-group">
+                    <button class="btn btn-buy" id="btn-std-buy" onclick="processOrder('BUY')">現股買進</button>
+                    <button class="btn btn-sell" id="btn-std-sell" onclick="processOrder('SELL')">現股賣出</button>
+                    <button class="btn-liquidate-all" onclick="liquidateCurrentTarget()">🚨 當前商品一鍵全清倉</button>
+                </div>
+                <div id="message"></div>
+
+                <div class="my-execution-box">
+                    <h3>🎬 全市場最新撮合成交明細</h3>
+                    <div class="table-responsive" style="max-height: 175px; flex:1;">
+                        <table class="report-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:22%">時間</th>
+                                    <th style="color:var(--primary-color);">成交價</th>
+                                    <th>成交量</th>
+                                    <th>屬性</th>
+                                </tr>
+                            </thead>
+                            <tbody id="grid-my-execution-rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-workspace-container">
+        <div class="board-nav">
+            <button class="nav-btn active" id="btn-tab-orders" onclick="switchBottomTab('ORDERS')">📋 證券帳戶我的委託回報與主動刪單鍵</button>
+            <button class="nav-btn" id="btn-tab-pnl" onclick="switchBottomTab('PNL')">📊 個人持股證券資產庫存損益</button>
+        </div>
+
+        <div class="board-panel active" id="panel-bottom-orders">
+            <div class="table-responsive">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th style="width:7%">操作</th> 
+                            <th style="width:12%">時間</th>
+                            <th style="width:10%">委託序號</th>
+                            <th>商品</th>
+                            <th>交易別</th>
+                            <th>委託價</th>
+                            <th>委託股數</th>
+                            <th>成交股數</th>
+                            <th>目前狀態</th>
+                            <th>交易所回傳訊息</th>
+                        </tr>
+                    </thead>
+                    <tbody id="grid-order-rows"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="board-panel" id="panel-bottom-pnl">
+            <div class="table-responsive">
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>商品名稱</th>
+                            <th>庫存股數</th>
+                            <th>成交均價</th>
+                            <th>當前市價</th>
+                            <th>投資損益 (TWD)</th>
+                            <th>當前報酬率</th>
+                        </tr>
+                    </thead>
+                    <tbody id="grid-pnl-rows"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let lockState = { '6666': 'NONE', '8888': 'NONE', '9999': 'NONE' }; 
+        let lockQueueVolume = { '6666': 0, '8888': 0, '9999': 0 };
+
+        let userCash = 10000000;
+        let portfolios = { '6666': { qty: 0, cost: 0 }, '8888': { qty: 0, cost: 0 }, '9999': { qty: 0, cost: 0 } };
+        let currentId = '6666';
+        let currentOrderType = 'MARKET';
+        let currentChartStyle = 'LINE';
+
+        let orderSequence = 5001; 
+        let globalOrders = [];       
+        let globalMarketExecutions = []; 
+
+        // 生成豐富的歷史初始模擬K線與分時數據
+        function generateMockHistoryData(basePrice, count=40) {
+            let prices = [];
+            let labels = [];
+            let kData = [];
+            let current = basePrice;
+            for(let i=0; i<count; i++) {
+                let open = current;
+                let change = (Math.random() - 0.5) * (basePrice * 0.015);
+                let close = current + change;
+                let high = Math.max(open, close) + (Math.random() * (basePrice * 0.005));
+                let low = Math.min(open, close) - (Math.random() * (basePrice * 0.005));
+                
+                prices.push(parseFloat(close.toFixed(2)));
+                labels.push("");
+                kData.push({ o: parseFloat(open.toFixed(2)), h: parseFloat(high.toFixed(2)), l: parseFloat(low.toFixed(2)), c: parseFloat(close.toFixed(2)) });
+                current = close;
+            }
+            return { prices, labels, kData };
+        }
+
+        let mock6666 = generateMockHistoryData(100.00);
+        let mock8888 = generateMockHistoryData(250.00);
+        let mock9999 = generateMockHistoryData(45.00);
+
+        let db = {
+            '6666': { 
+                name: "模擬科技", currentPrice: mock6666.prices[mock6666.prices.length-1], openPrice: 100.00, totalAccumVol: 198000, 
+                historyPrices: mock6666.prices, tickLabels: mock6666.labels, kData: mock6666.kData,
+                currentCandle: { o: mock6666.prices[mock6666.prices.length-1], h: mock6666.prices[mock6666.prices.length-1], l: mock6666.prices[mock6666.prices.length-1], c: mock6666.prices[mock6666.prices.length-1], tickCount: 0 }
+            },
+            '8888': { 
+                name: "未來汽車", currentPrice: mock8888.prices[mock8888.prices.length-1], openPrice: 250.00, totalAccumVol: 105000, 
+                historyPrices: mock8888.prices, tickLabels: mock8888.labels, kData: mock8888.kData,
+                currentCandle: { o: mock8888.prices[mock8888.prices.length-1], h: mock8888.prices[mock8888.prices.length-1], l: mock8888.prices[mock8888.prices.length-1], c: mock8888.prices[mock8888.prices.length-1], tickCount: 0 }
+            },
+            '9999': { 
+                name: "宇宙航運", currentPrice: mock9999.prices[mock9999.prices.length-1], openPrice: 45.00, totalAccumVol: 480000, 
+                historyPrices: mock9999.prices, tickLabels: mock9999.labels, kData: mock9999.kData,
+                currentCandle: { o: mock9999.prices[mock9999.prices.length-1], h: mock9999.prices[mock9999.prices.length-1], l: mock9999.prices[mock9999.prices.length-1], c: mock9999.prices[mock9999.prices.length-1], tickCount: 0 }
+            }
+        };
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme');
+            if (currentTheme === 'light') { document.documentElement.removeAttribute('data-theme'); } 
+            else { document.documentElement.setAttribute('data-theme', 'light'); }
+            refreshActiveChart();
+        }
+
+        function setChartStyle(style) {
+            currentChartStyle = style;
+            document.getElementById('tab-chart-line').classList.remove('active');
+            document.getElementById('tab-chart-k').classList.remove('active');
+            if (style === 'LINE') {
+                document.getElementById('tab-chart-line').classList.add('active');
+            } else {
+                document.getElementById('tab-chart-k').classList.add('active');
+            }
+            triggerChartZoomReset(); // 切換圖表時自動重置視角
+        }
+
+        function switchBottomTab(target) {
+            document.getElementById('btn-tab-orders').classList.remove('active');
+            document.getElementById('btn-tab-pnl').classList.remove('active');
+            document.getElementById('panel-bottom-orders').classList.remove('active');
+            document.getElementById('panel-bottom-pnl').classList.remove('active');
+
+            if(target === 'ORDERS') {
+                document.getElementById('btn-tab-orders').classList.add('active');
+                document.getElementById('panel-bottom-orders').classList.add('active');
+                renderOrderHistoryLogs();
+            } else {
+                document.getElementById('btn-tab-pnl').classList.add('active');
+                document.getElementById('panel-bottom-pnl').classList.add('active');
+                renderAllPortfoliosPnL(); 
+            }
+        }
+
+        // ================= 📊 圖表核心配置 (加入 Zoom 縮放功能) =================
+        const ctx = document.getElementById('stockTechChart').getContext('2d');
+        const techChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                scales: { 
+                    x: { grid: { display: false }, ticks: { display: false } }, 
+                    y: { grid: { color: '#334155' } } 
+                },
+                plugins: { 
+                    legend: { display: false },
+                    // 🚀 Zoom 插件配置
+                    zoom: {
+                        zoom: {
+                            wheel: { enabled: true, speed: 0.08 }, // 支援滾輪縮放
+                            pinch: { enabled: true },             // 支援平板/手機捏合縮放
+                            mode: 'x',                            // 鎖定只縮放 X 軸 (時間軸)
+                        },
+                        pan: {
+                            enabled: true,                        // 支援按住拖曳平移
+                            mode: 'x'
+                        }
+                    }
+                }
+            }
+        });
+
+        // 外部縮放控制功能按鈕
+        function triggerChartZoom(level) {
+            if (level > 1) {
+                techChart.zoom(level); // 放大
+            } else {
+                techChart.zoom(level); // 縮小
+            }
+        }
+
+        function triggerChartZoomReset() {
+            techChart.resetZoom();
+            refreshActiveChart();
+        }
+
+        function refreshActiveChart() {
+            let stock = db[currentId];
+            if (currentChartStyle === 'LINE') {
+                techChart.data.labels = stock.historyPrices.map((_, i) => i.toString());
+                techChart.data.datasets = [{
+                    type: 'line',
+                    label: '分時線',
+                    data: stock.historyPrices,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59,130,246,0.05)',
+                    borderWidth: 2,
+                    fill: true,
+                    pointRadius: 1
+                }];
+            } else {
+                let displayK = [...stock.kData];
+                if(stock.currentCandle.tickCount > 0) { displayK.push(stock.currentCandle); }
+                techChart.data.labels = displayK.map((_, i) => i.toString());
+                // 為了保留高度結構，建立一個輔助底座透明圖表
+                techChart.data.datasets = [{
+                    type: 'bar',
+                    label: 'K線空殼結構',
+                    data: displayK.map(k => Math.max(k.o, k.c)),
+                    backgroundColor: 'transparent',
+                    borderColor: 'transparent',
+                    barPercentage: 0.7
+                }];
+            }
+            techChart.update('none'); // 使用 'none' 防止動態重繪卡頓
+        }
+
+        // K線蠟燭體實體渲染插件
+        Chart.register({
+            id: 'klinePainter',
+            beforeDatasetsDraw(chart) {
+                if (currentChartStyle !== 'KLINE' || !chart.scales.y || !chart.scales.x) return;
+                let stock = db[currentId];
+                let displayK = [...stock.kData];
+                if(stock.currentCandle.tickCount > 0) displayK.push(stock.currentCandle);
+
+                const ctx = chart.ctx;
+                const yScale = chart.scales.y;
+                const xScale = chart.scales.x;
+                const meta = chart.getDatasetMeta(0);
+
+                displayK.forEach((k, index) => {
+                    if (!meta.data[index]) return;
+                    const { x } = meta.data[index];
+                    const barWidth = meta.data[index].width || 8;
+
+                    // 關鍵：如果該柱體已經被縮放平移至畫布外，則直接跳過不渲染，節省效能
+                    if (x < xScale.left || x > xScale.right) return;
+
+                    const yOpen = yScale.getPixelForValue(k.o);
+                    const yClose = yScale.getPixelForValue(k.c);
+                    const yHigh = yScale.getPixelForValue(k.h);
+                    const yLow = yScale.getPixelForValue(k.l);
+
+                    const isBull = k.c >= k.o;
+                    const candleColor = isBull ? '#ef4444' : '#22c55e';
+
+                    ctx.save();
+                    ctx.strokeStyle = candleColor;
+                    ctx.fillStyle = candleColor;
+                    ctx.lineWidth = 1.5;
+
+                    // 繪製上下影線
+                    ctx.beginPath();
+                    ctx.moveTo(x, yHigh);
+                    ctx.lineTo(x, yLow);
+                    ctx.stroke();
+
+                    // 繪製實體蠟燭身
+                    const top = Math.min(yOpen, yClose);
+                    const bottom = Math.max(yOpen, yClose);
+                    let height = bottom - top;
+                    if(height < 2) height = 2; // 防止完全平盤時看不見線條
+
+                    ctx.fillRect(x - barWidth / 2, top, barWidth, height);
+                    ctx.restore();
+                });
+            }
+        });
+
+        function switchTarget(id) {
+            currentId = id;
+            document.querySelectorAll('.ticker-card').forEach(c => c.classList.remove('active'));
+            document.getElementById(`card-${id}`).classList.add('active');
+            document.getElementById('chart-title').innerText = `${db[id].name} (${id})`;
+            
+            triggerChartZoomReset(); // 切換商品重設縮放
+            updateAllTickersUIPrices();
+            updateAccountUI();
+            updateLightningOrderBook();
+            renderAllMarketExecutions(); 
+            switchOrderType(currentOrderType); 
+        }
+
+        function updateAllTickersUIPrices() {
+            for(let id in db) {
+                let stock = db[id];
+                let priceEl = document.getElementById(`quick-price-${id}`);
+                if(!priceEl) continue;
+                priceEl.innerText = `$${stock.currentPrice.toFixed(2)}`;
+            }
+        }
+
+        function updateAccountUI() {
+            let stock = db[currentId];
+            document.getElementById('current-price').innerText = `$${stock.currentPrice.toFixed(2)}`;
+            
+            let maxUp = stock.openPrice * 1.10;
+            let maxDown = stock.openPrice * 0.90;
+            if(stock.currentPrice >= maxUp - 0.01) {
+                document.getElementById('current-price').className = "stock-price price-up";
+            } else if(stock.currentPrice <= maxDown + 0.01) {
+                document.getElementById('current-price').className = "stock-price price-down";
+            } else {
+                document.getElementById('current-price').className = "stock-price";
+            }
+
+            document.getElementById('cash').innerText = `$${userCash.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('stock-qty').innerText = portfolios[currentId].qty.toLocaleString();
+            document.getElementById('avg-cost').innerText = `$${portfolios[currentId].cost.toFixed(2)}`;
+            
+            let marketValue = 0;
+            for(let key in portfolios) { marketValue += portfolios[key].qty * db[key].currentPrice; }
+            let total = userCash + marketValue;
+            document.getElementById('total-assets').innerText = `$${total.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+
+            let pendingBuyShares = getPendingShares(currentId, 'BUY');
+            let pendingSellShares = getPendingShares(currentId, 'SELL');
+            document.getElementById('btn-std-buy').innerText = pendingBuyShares > 0 ? `現股買進 (${pendingBuyShares.toLocaleString()})` : `現股買進`;
+            document.getElementById('btn-std-sell').innerText = pendingSellShares > 0 ? `現股賣出 (${pendingSellShares.toLocaleString()})` : `現股賣出`;
+        }
+
+        function getPendingShares(targetId, side, specificPrice = null) {
+            return globalOrders
+                .filter(o => o.id === targetId && o.side === side && o.status === '挂单中' && (specificPrice === null || parseFloat(o.price).toFixed(2) === parseFloat(specificPrice).toFixed(2)))
+                .reduce((sum, o) => sum + (o.reqQty - o.execQty), 0);
+        }
+
+        // 全價位全向雙快手下單面板
+        function updateLightningOrderBook() {
+            const body = document.getElementById('lightning-book-body');
+            if (!body) return;
+            body.innerHTML = '';
+            
+            let basePrice = db[currentId].currentPrice;
+            let openPrice = db[currentId].openPrice;
+            let step = 0.1;
+
+            let maxUpPrice = (openPrice * 1.10).toFixed(2);
+            let maxDownPrice = (openPrice * 0.90).toFixed(2);
+
+            let priceRows = [];
+            for (let i = 5; i >= 1; i--) {
+                let askPrice = (basePrice + (i * step)).toFixed(2);
+                if (parseFloat(askPrice) <= parseFloat(maxUpPrice)) priceRows.push({ price: askPrice, type: 'ASK' });
+            }
+            priceRows.push({ price: basePrice.toFixed(2), type: 'CURRENT' });
+            for (let i = 1; i <= 5; i++) {
+                let bidPrice = (basePrice - (i * step)).toFixed(2);
+                if (parseFloat(bidPrice) >= parseFloat(maxDownPrice)) priceRows.push({ price: bidPrice, type: 'BID' });
+            }
+
+            priceRows.forEach(row => {
+                let pStr = row.price;
+                let priceNum = parseFloat(pStr);
+                
+                let mVol = Math.floor(Math.random() * 90 + 10) * 100;
+                if(lockState[currentId] === 'LOCK_UP' && pStr === maxUpPrice) mVol = lockQueueVolume[currentId];
+                if(lockState[currentId] === 'LOCK_DOWN' && pStr === maxDownPrice) mVol = lockQueueVolume[currentId];
+
+                let myBuyPending = getPendingShares(currentId, 'BUY', pStr);
+                let mySellPending = getPendingShares(currentId, 'SELL', pStr);
+                
+                let buyLabel = myBuyPending > 0 ? ` (${myBuyPending.toLocaleString()})` : '';
+                let sellLabel = mySellPending > 0 ? ` (${mySellPending.toLocaleString()})` : '';
+
+                let hasPending = (myBuyPending > 0 || mySellPending > 0);
+                let cancelBtn = hasPending ? `<button class="btn-book-cancel-shortcut" onclick="cancelOrdersByPriceZoneAll('${pStr}')">❌</button>` : '--';
+
+                let priceColor = 'var(--text-main)';
+                let rowBg = 'transparent';
+                if(row.type === 'ASK') priceColor = 'var(--down-color)';
+                if(row.type === 'BID') priceColor = 'var(--up-color)';
+                if(row.type === 'CURRENT') {
+                    priceColor = '#ffffff';
+                    rowBg = 'rgba(59, 130, 246, 0.25)';
+                }
+
+                let tr = document.createElement('tr');
+                tr.style.backgroundColor = rowBg;
+                tr.innerHTML = `
+                    <td>
+                        <div class="book-action-cell">
+                            <button class="btn-book-action b-buy" onclick="flashBookLimitOrder('BUY', ${pStr})">買進${buyLabel}</button>
+                        </div>
+                    </td>
+                    <td style="color:#94a3b8;">${mVol.toLocaleString()}</td>
+                    <td style="background:var(--input-bg); font-weight:bold; color:${priceColor}; font-size:13px;">${pStr}</td>
+                    <td>${cancelBtn}</td>
+                    <td>
+                        <div class="book-action-cell">
+                            <button class="btn-book-action b-sell" onclick="flashBookLimitOrder('SELL', ${pStr})">賣出${sellLabel}</button>
+                        </div>
+                    </td>
+                `;
+                body.appendChild(tr);
+            });
+        }
+
+        function cancelOrdersByPriceZoneAll(priceTarget) {
+            let count = 0;
+            globalOrders.forEach(ord => {
+                if(ord.id === currentId && ord.status === '挂单中' && parseFloat(ord.price).toFixed(2) === parseFloat(priceTarget).toFixed(2)) {
+                    ord.status = '已撤單'; ord.msg = '五檔介面快速全向刪單'; count++;
+                }
+            });
+            if(count > 0) {
+                showMessage(`已撤銷 $${priceTarget} 價位之所有委託共 ${count} 筆`, "success");
+                updateLightningOrderBook(); renderOrderHistoryLogs(); updateAccountUI();
+            }
+        }
+
+        function flashBookLimitOrder(side, targetPrice) {
+            let qty = parseInt(document.getElementById('trade-volume').value) || 1000;
+            executeCoreOrderEngine(side, targetPrice, qty, 'LIMIT');
+        }
+
+        function flashGlobalMarketOrder(side) {
+            let qty = parseInt(document.getElementById('trade-volume').value) || 1000;
+            executeCoreOrderEngine(side, db[currentId].currentPrice, qty, 'MARKET');
+        }
+
+        function switchOrderType(type) {
+            currentOrderType = type;
+            document.querySelectorAll('.order-type-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+            let inputPrice = document.getElementById('trade-price');
+            
+            if(type === 'MARKET') {
+                document.getElementById('std-tab-market').classList.add('active');
+                inputPrice.disabled = true; inputPrice.value = "市價成交";
+            } else {
+                document.getElementById('std-tab-limit').classList.add('active');
+                inputPrice.disabled = false; inputPrice.value = db[currentId].currentPrice.toFixed(2);
+            }
+        }
+
+        function setTradeVol(v) { document.getElementById('trade-volume').value = v; }
+
+        function processOrder(side) {
+            let qty = parseInt(document.getElementById('trade-volume').value) || 0;
+            if(qty <= 0) { showMessage("請輸入有效數量", "error"); return; }
+            
+            if (currentOrderType === 'MARKET') {
+                executeCoreOrderEngine(side, db[currentId].currentPrice, qty, 'MARKET');
+            } else {
+                let limitPrice = parseFloat(document.getElementById('trade-price').value);
+                executeCoreOrderEngine(side, limitPrice, qty, 'LIMIT');
+            }
+        }
+
+        function liquidateCurrentTarget() {
+            let q = portfolios[currentId].qty;
+            if(q <= 0) { showMessage("無庫存可供平倉", "error"); return; }
+            executeCoreOrderEngine('SELL', db[currentId].currentPrice, q, 'MARKET');
+        }
+
+        function executeCoreOrderEngine(side, orderPrice, qty, type = 'MARKET') {
+            let marketPrice = db[currentId].currentPrice;
+            let tradeSideLabel = (side === 'BUY') ? '現買' : '現賣';
+            let finalTradePrice = (type === 'MARKET') ? marketPrice : orderPrice;
+            let seqNum = "TX-" + (orderSequence++);
+            
+            let newOrderObj = {
+                seq: seqNum, time: new Date().toLocaleTimeString().slice(-8), id: currentId,
+                name: db[currentId].name, side: side, tradeSideLabel: tradeSideLabel,
+                price: finalTradePrice, reqQty: qty, execQty: 0, type: type, status: '挂单中', msg: '已送出'
+            };
+
+            if (type === 'MARKET' || (side === 'BUY' && finalTradePrice >= marketPrice) || (side === 'SELL' && finalTradePrice <= marketPrice)) {
+                let matchPrice = (type === 'MARKET') ? marketPrice : finalTradePrice; 
+                let costTotal = matchPrice * qty;
+
+                if (side === 'BUY') {
+                    if (userCash < costTotal) {
+                        newOrderObj.status = '失败'; newOrderObj.msg = '帳戶可用現金不足';
+                        globalOrders.unshift(newOrderObj); renderOrderHistoryLogs();
+                        showMessage("可用資金不足，退單！", "error"); return;
+                    }
+                    userCash -= costTotal;
+                    let p = portfolios[currentId];
+                    p.cost = ((p.qty * p.cost) + costTotal) / (p.qty + qty); p.qty += qty;
+                } else {
+                    if (portfolios[currentId].qty < qty) {
+                        newOrderObj.status = '失败'; newOrderObj.msg = '證券庫存不足';
+                        globalOrders.unshift(newOrderObj); renderOrderHistoryLogs();
+                        showMessage("持股庫存不足，退單！", "error"); return;
+                    }
+                    userCash += costTotal; portfolios[currentId].qty -= qty;
+                    if(portfolios[currentId].qty === 0) portfolios[currentId].cost = 0;
+                }
+
+                newOrderObj.execQty = qty; newOrderObj.status = '完全成交'; newOrderObj.msg = '交易順暢成功';
+                globalOrders.unshift(newOrderObj);
+
+                appendMarketExecutionFlow(currentId, matchPrice, qty, side === 'BUY' ? '外盤' : '內盤');
+                showMessage(`委託完全成交於 $${matchPrice.toFixed(2)}`, "success");
+            } else {
+                newOrderObj.status = '挂单中'; newOrderObj.msg = '等待市價穿價中';
+                globalOrders.unshift(newOrderObj);
+                showMessage(`限價單 ${seqNum} 已排入佇列`, "success");
+            }
+
+            updateAccountUI(); updateLightningOrderBook(); renderOrderHistoryLogs(); renderAllPortfoliosPnL();
+        }
+
+        function userActiveCancelOrder(targetSeq) {
+            let ord = globalOrders.find(o => o.seq === targetSeq);
+            if(ord && ord.status === '挂单中') {
+                ord.status = '已撤單'; ord.msg = '手動撤銷';
+                showMessage(`委託已成功註銷`, "success");
+                updateLightningOrderBook(); renderOrderHistoryLogs(); updateAccountUI();
+            }
+        }
+
+        function checkAndMatchPendingLimitOrders() {
+            let hasChanges = false;
+            globalOrders.forEach(ord => {
+                if (ord.status !== '挂单中') return;
+                let curPrice = db[ord.id].currentPrice;
+                let shouldMatch = false;
+
+                if (ord.side === 'BUY' && ord.price >= curPrice) {
+                    let totalCost = ord.price * ord.reqQty;
+                    if (userCash >= totalCost) {
+                        userCash -= totalCost;
+                        let p = portfolios[ord.id];
+                        p.cost = ((p.qty * p.cost) + totalCost) / (p.qty + ord.reqQty);
+                        p.qty += ord.reqQty; shouldMatch = true;
+                    } else { ord.status = '失败'; ord.msg = '觸發時可用餘額不夠'; hasChanges = true; }
+                } else if (ord.side === 'SELL' && ord.price <= curPrice) {
+                    if (portfolios[ord.id].qty >= ord.reqQty) {
+                        userCash += ord.price * ord.reqQty;
+                        portfolios[ord.id].qty -= ord.reqQty;
+                        if(portfolios[ord.id].qty === 0) portfolios[ord.id].cost = 0;
+                        shouldMatch = true;
+                    } else { ord.status = '失败'; ord.msg = '觸發時發現券商持股券不足'; hasChanges = true; }
+                }
+
+                if (shouldMatch) {
+                    ord.execQty = ord.reqQty; ord.status = '完全成交'; ord.msg = '穿價自動撮合成功';
+                    hasChanges = true;
+                    appendMarketExecutionFlow(ord.id, ord.price, ord.reqQty, ord.side === 'BUY' ? '外盤' : '內盤');
+                }
+            });
+
+            if (hasChanges) {
+                updateAccountUI(); renderOrderHistoryLogs(); renderAllPortfoliosPnL();
+            }
+        }
+
+        function appendMarketExecutionFlow(targetId, price, qty, nature = '外盤') {
+            let log = { time: new Date().toLocaleTimeString().slice(-8), id: targetId, price: price, qty: qty, nature: nature };
+            globalMarketExecutions.unshift(log);
+            if(globalMarketExecutions.length > 40) globalMarketExecutions.pop();
+            if(targetId === currentId) renderAllMarketExecutions();
+        }
+
+        function renderAllMarketExecutions() {
+            const grid = document.getElementById('grid-my-execution-rows');
+            if(!grid) return; grid.innerHTML = '';
+
+            let filtered = globalMarketExecutions.filter(log => log.id === currentId);
+            filtered.forEach(log => {
+                let clr = log.nature === '外盤' ? 'var(--up-color)' : 'var(--down-color)';
+                grid.innerHTML += `<tr>
+                    <td>${log.time}</td>
+                    <td style="font-weight:bold;">$${log.price.toFixed(2)}</td>
+                    <td><b>${log.qty.toLocaleString()}</b></td>
+                    <td><span style="color:${clr}; font-weight:bold; font-size:11px;">${log.nature}</span></td>
+                </tr>`;
+            });
+
+            if(filtered.length === 0) {
+                grid.innerHTML = `<tr><td colspan="4" style="color:#64748b; padding:25px; font-size:11px;">(等待大盤即時跳動成交流...)</td></tr>`;
+            }
+        }
+
+        function renderOrderHistoryLogs() {
+            const grid = document.getElementById('grid-order-rows');
+            if(!grid) return; grid.innerHTML = '';
+
+            globalOrders.forEach(ord => {
+                let statusClass = 'tag-success';
+                if(ord.status === '失败') statusClass = 'tag-fail';
+                if(ord.status === '已撤單') statusClass = 'tag-cancel';
+                if(ord.status === '挂单中') statusClass = 'tag-part';
+
+                let cancelActionBtnHtml = (ord.status === '挂get中' || ord.status === '挂单中') ? 
+                    `<button class="btn-row-cancel" onclick="userActiveCancelOrder('${ord.seq}')">❌ 刪單</button>` : `--`;
+
+                grid.innerHTML += `<tr>
+                    <td>${cancelActionBtnHtml}</td>
+                    <td>${ord.time}</td>
+                    <td style="color:#94a3b8">${ord.seq}</td>
+                    <td><b>${ord.name} (${ord.id})</b></td>
+                    <td style="color:${ord.side==='BUY'?'var(--up-color)':'var(--down-color)'}; font-weight:bold;">${ord.tradeSideLabel}</td>
+                    <td>$${ord.price.toFixed(2)}</td>
+                    <td>${ord.reqQty.toLocaleString()}</td>
+                    <td>${ord.execQty.toLocaleString()}</td>
+                    <td><span class="status-tag ${statusClass}">${ord.status}</span></td>
+                    <td style="color:#cbd5e1; text-align:left; font-size:11px;">${ord.msg}</td>
+                </tr>`;
+            });
+            if(globalOrders.length === 0) {
+                grid.innerHTML = `<tr><td colspan="10" style="color:#64748b; padding:15px;">暫無委託回報數據</td></tr>`;
+            }
+        }
+
+        function renderAllPortfoliosPnL() {
+            const body = document.getElementById('grid-pnl-rows');
+            if(!body) return; body.innerHTML = '';
+
+            for(let id in portfolios) {
+                let item = portfolios[id]; let curPrice = db[id].currentPrice;
+                let pnl = 0; let pct = 0;
+                if(item.qty > 0) { pnl = (curPrice - item.cost) * item.qty; pct = (pnl / (item.cost * item.qty)) * 100; }
+
+                body.innerHTML += `
+                    <tr>
+                        <td><b>${db[id].name} (${id})</b></td>
+                        <td>${item.qty.toLocaleString()}</td>
+                        <td>$${item.cost > 0 ? item.cost.toFixed(2) : '0.00'}</td>
+                        <td style="font-weight:bold;">$${curPrice.toFixed(2)}</td>
+                        <td class="${pnl > 0 ? 'price-up' : (pnl < 0 ? 'price-down' : '')}" style="font-weight:bold;">
+                            ${pnl > 0 ? '+' : ''}${pnl.toLocaleString(undefined, {maximumFractionDigits:0})}
+                        </td>
+                        <td class="${pct > 0 ? 'price-up' : (pct < 0 ? 'price-down' : '')}" style="font-weight:bold;">
+                            ${pct > 0 ? '+' : ''}${pct.toFixed(2)}%
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        function executeDeposit() {
+            let amt = parseFloat(document.getElementById('deposit-amount').value) || 0;
+            if(amt <= 0) return; userCash += amt; updateAccountUI();
+            showMessage(`入金成功：+ TWD ${amt.toLocaleString()}`, "success");
+        }
+        function executeWithdraw() {
+            let amt = parseFloat(document.getElementById('deposit-amount').value) || 0;
+            if(amt <= 0) return;
+            if(userCash < amt) { showMessage("出金失敗：可用現金不足", "error"); return; }
+            userCash -= amt; updateAccountUI();
+            showMessage(`出金成功：- TWD ${amt.toLocaleString()}`, "success");
+        }
+
+        function triggerWhale(type) {
+            let target = db[currentId];
+            let rawNextPrice = target.currentPrice * (type === 'UP' ? 1.025 : 0.975);
+            processPriceTick(currentId, rawNextPrice);
+        }
+
+        function showMessage(text, type) {
+            const el = document.getElementById('message'); el.innerText = text; el.className = type === 'success' ? 'msg-success' : 'msg-error';
+            el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 3000);
+        }
+
+        function processPriceTick(id, targetNextPrice) {
+            let stock = db[id];
+            let maxUp = stock.openPrice * 1.10;
+            let maxDown = stock.openPrice * 0.90;
+
+            if (targetNextPrice >= maxUp) {
+                targetNextPrice = maxUp;
+                if(lockState[id] !== 'LOCK_UP') {
+                    lockState[id] = 'LOCK_UP'; lockQueueVolume[id] = Math.floor(Math.random() * 500 + 400) * 1000; 
+                } else {
+                    lockQueueVolume[id] -= Math.floor(Math.random() * 30) * 1000;
+                    if(lockQueueVolume[id] <= 0 || Math.random() < 0.12) { lockState[id] = 'NONE'; targetNextPrice = maxUp - 0.1; }
+                }
+            } 
+            else if (targetNextPrice <= maxDown) {
+                targetNextPrice = maxDown;
+                if(lockState[id] !== 'LOCK_DOWN') {
+                    lockState[id] = 'LOCK_DOWN'; lockQueueVolume[id] = Math.floor(Math.random() * 500 + 400) * 1000;
+                } else {
+                    lockQueueVolume[id] -= Math.floor(Math.random() * 30) * 1000;
+                    if(lockQueueVolume[id] <= 0 || Math.random() < 0.12) { lockState[id] = 'NONE'; targetNextPrice = maxDown + 0.1; }
+                }
+            } else { lockState[id] = 'NONE'; }
+
+            let lastPrice = stock.currentPrice;
+            stock.currentPrice = targetNextPrice;
+            stock.totalAccumVol += Math.floor(Math.random() * 20) * 100;
+            
+            stock.historyPrices.push(stock.currentPrice); stock.tickLabels.push('');
+            if(stock.historyPrices.length > 60) { stock.historyPrices.shift(); stock.tickLabels.shift(); }
+
+            let candle = stock.currentCandle;
+            if(candle.tickCount === 0) {
+                candle.o = lastPrice; candle.h = Math.max(lastPrice, stock.currentPrice);
+                candle.l = Math.min(lastPrice, stock.currentPrice); candle.c = stock.currentPrice;
+            } else {
+                candle.h = Math.max(candle.h, stock.currentPrice);
+                candle.l = Math.min(candle.l, stock.currentPrice); candle.c = stock.currentPrice;
+            }
+            candle.tickCount++;
+
+            if(candle.tickCount >= 5) {
+                stock.kData.push({ o: candle.o, h: candle.h, l: candle.l, c: candle.c });
+                if(stock.kData.length > 50) stock.kData.shift();
+                stock.currentCandle = { o: stock.currentPrice, h: stock.currentPrice, l: stock.currentPrice, c: stock.currentPrice, tickCount: 0 };
+            }
+
+            updateAllTickersUIPrices();
+            
+            let pct = ((stock.currentPrice - stock.openPrice) / stock.openPrice) * 100;
+            let el = document.getElementById(`quick-change-${id}`);
+            if(el) {
+                el.innerText = `${pct>=0?'+':''}${pct.toFixed(2)}%`;
+                el.className = pct >= 0 ? 'ticker-change price-up' : 'ticker-change price-down';
+            }
+            let volEl = document.getElementById(`vol-${id}`);
+            if(volEl) volEl.innerText = `量: ${stock.totalAccumVol.toLocaleString()}`;
+            
+            if(id === currentId) {
+                updateAccountUI();
+                updateLightningOrderBook();
+                refreshActiveChart();
+            }
+            checkAndMatchPendingLimitOrders();
+        }
+
+        setInterval(() => {
+            for(let id in db) {
+                if(lockState[id] !== 'NONE' && Math.random() < 0.75) {
+                    processPriceTick(id, db[id].currentPrice);
+                } else {
+                    let changePercent = (Math.random() - 0.5) * 0.007;
+                    let nextPrice = db[id].currentPrice * (1 + changePercent);
+                    processPriceTick(id, nextPrice);
+                }
+                
+                if(Math.random() > 0.3) {
+                    let sideLabel = Math.random() > 0.5 ? '外盤' : '內盤';
+                    let simulatedQty = Math.floor(Math.random() * 15 + 1) * 1000;
+                    appendMarketExecutionFlow(id, db[id].currentPrice, simulatedQty, sideLabel);
+                }
+            }
+        }, 1000);
+
+        window.onload = () => {
+            switchTarget('6666');
+        };
+    </script>
+</body>
+</html>
